@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="110" fill="#bfe9ff"/>
+  <ellipse cx="256" cy="470" rx="330" ry="150" fill="#9bd88a"/>
+  <text x="256" y="330" font-size="250" text-anchor="middle" font-family="Apple Color Emoji, Noto Color Emoji, sans-serif">🦕</text>
+  <text x="256" y="140" font-size="110" font-weight="900" text-anchor="middle" fill="#8a6cf0" font-family="Arial Rounded MT Bold, Arial, sans-serif">A b c</text>
+</svg>
