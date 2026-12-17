@@ -2862,5 +2862,5 @@ async function parentArea(keepScroll = false) {
 Speech.init();
 Promise.all([Img.load(), Laura.load()]).finally(startScreen);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js?v=20261204a').catch(() => {});
+  navigator.serviceWorker.register('sw.js?v=20261217a').catch(() => {});
 }

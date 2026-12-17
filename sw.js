@@ -1,6 +1,6 @@
 // Offline-Unterstützung: immer zuerst das Netz, sonst die gespeicherte Kopie.
 const CACHE = 'lernwelt-v5';
-const V = '20261204a';
+const V = '20261217a';
 const FILES = ['./', 'index.html', 'style.css?v=' + V, 'data.js?v=' + V, 'laura-texte.js?v=' + V, 'app.js?v=' + V, 'manifest.webmanifest', 'icon.svg', 'icon-512.png'];
 // Laura-Aufnahmen gleich mit speichern, damit sie offline da sind:
 // Online-Ordner (laura-packs.json, laura-pack-N.bin) oder Mac-Ordner audio/laura/
