@@ -1484,6 +1484,11 @@ function setupStrokeTracer(canvas, ch, onDone, onStroke, lv = 2, o = null) {
         for (let k = 1; k < n; k++) { const i = cum[doneN].findIndex((c) => c >= (L * k) / n); ctx.beginPath(); ctx.arc(P[i][0], P[i][1], Math.max(4, unit * 0.013), 0, 7); ctx.fill(); }
       }
     } else if (doneN < paths.length) { line(paths[doneN], lineW, '#ddd0ff'); line(paths[doneN], 3, '#9d86e0', [8, 9]); arrow(paths[doneN]); }
+    if (o && o.group && !finished) { // Viereck: Sterne an den nächsten Ecken schon blass zeigen
+      ctx.save(); ctx.globalAlpha = 0.4; ctx.font = '24px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      paths.forEach((P, i) => { if (i > doneN && o.group[i] === o.group[doneN]) ctx.fillText('⭐', ...P[P.length - 1]); });
+      ctx.restore();
+    }
     ink.forEach((s, i) => { if (!(finished && o && o.skip && o.skip.includes(i))) line(s.pts, penW, s.color); });
     if (cur) line(cur.pts, penW, cur.color);
   }
@@ -1518,6 +1523,8 @@ function setupStrokeTracer(canvas, ch, onDone, onStroke, lv = 2, o = null) {
   }
   const atEnd = () => cum[doneN][cum[doneN].length - 1] - cum[doneN][idx] <= Math.max(tol * 0.6, unit * 0.06);
   function fail() {
+    // nach einer Ecke nur ein Stück zu weit gefahren: kein Fehler, einfach neu ansetzen
+    if (cur && cur.auto && cum[doneN][idx] < unit * 0.12) { cur = null; idx = 0; return redraw(); }
     cur = null; idx = 0;
     Sfx.tone([300, 240], 0.12, 'triangle', 0.08, 0.08); // leises "nochmal"
     fails++;
@@ -1567,7 +1574,13 @@ function setupStrokeTracer(canvas, ch, onDone, onStroke, lv = 2, o = null) {
     if (dist < 2) return;
     if (!follow(last, p) && !otherWay(p)) return fail();
     cur.pts.push(p);
-    if (atEnd()) return strokeDone();
+    if (atEnd()) {
+      const id = cur.id, g = o && o.group ? o.group[doneN] : -1;
+      strokeDone();
+      // Ohne Absetzen um die Ecke: der nächste Strich derselben Form läuft gleich weiter
+      if (!finished && g >= 0 && o.group[doneN] === g) cur = { color: o.colors[doneN], pts: [paths[doneN][0]], id, auto: true };
+      return;
+    }
     line([last, p], penW, cur.color);
   };
   const up = (e) => { // vor dem Ziel losgelassen: Strich verschwindet (Pünktchen reicht Antippen)
@@ -1590,6 +1603,16 @@ function setupStrokeTracer(canvas, ch, onDone, onStroke, lv = 2, o = null) {
 // 🐣 Linien nachfahren, 🐥 vorgemalt + Hilfspunkte, 🦅 frei malen neben einer Vorlage.
 // Beim Malen gibt es kein "falsch": Wer sein Bild fertig malt, bekommt den Stern.
 const picStrokes = (p) => p.parts.flatMap((x) => x.s);
+// 🐣: Eckige Formen Seite für Seite (Viereck = 4 Striche, jeder mit eigenem Stern).
+// Seiten, die auf dem Bildschirm zu kurz wären, bleiben ein Strich.
+function splitSides(list, pxPerUnit) {
+  return list.flatMap((x, g) => {
+    const p = x.c.map((c) => [c[1], c[2]]);
+    const eckig = x.c.length > 2 && x.c.every((c) => c[0] !== 'A');
+    if (!eckig || p.some((q, i) => i && Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) * pxPerUnit < 45)) return [{ ...x, g }];
+    return p.slice(1).map((q, i) => ({ c: [['M', ...p[i]], ['L', ...q]], col: x.col, g }));
+  });
+}
 const svgPath = (pts) => pts.map((q, i) => `${i ? 'L' : 'M'}${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join('');
 function picSVG(p) {
   const st = picStrokes(p), pts = strokePoints({ s: st.map((x) => x.c) }), all = pts.flat();
@@ -1623,13 +1646,18 @@ GAMES.draw = {
     const pic = r.practice ? { ...PICS[0], parts: PICS[0].parts.slice(0, 1) } : PICS.find((p) => p.id === r.pic) || PICS[0];
     const lv = r.practice ? 1 : level('draw');
     if (lv === 3) return drawFree(r, pic);
-    const strokes = picStrokes(pic);
-    const ends = []; pic.parts.reduce((n, x) => (ends.push(n + x.s.length), n + x.s.length), 0); // Strichzahl am Ende jedes Teils
-    const partOf = (n) => ends.findIndex((e) => n < e);
     r.total = pic.parts.length;
     gameShell(`
       <div class="trace-wrap draw-wrap" id="tw"></div>
       <div class="row"><button class="big-btn light" id="undo" aria-label="Letzten Strich wegwischen">🧽</button></div>`);
+    const whole = picStrokes(pic);
+    const all = strokePoints({ s: whole.map((x) => x.c) }).flat(), span = (i) => Math.max(...all.map((p) => p[i])) - Math.min(...all.map((p) => p[i]));
+    const sheet = document.getElementById('tw').getBoundingClientRect();
+    const sides = splitSides(whole, lv === 1 ? Math.min((sheet.height * 0.84) / span(1), (sheet.width * 0.84) / span(0)) : 0);
+    const strokes = sides;
+    let formN = 0; // Strichzahl am Ende jedes Teils
+    const ends = pic.parts.map((x) => { formN += x.s.length; return sides.filter((q) => q.g < formN).length; });
+    const partOf = (n) => ends.findIndex((e) => n < e);
     const state = { ink: [] };
     let tracer = null, finished = false;
     const tell = (opts) => { const t = pic.parts[Math.max(0, partOf(state.ink.length))].say; task(t); return say(t, opts); };
@@ -1642,7 +1670,7 @@ GAMES.draw = {
       tw.innerHTML = '<canvas id="cv"></canvas>';
       tracer = setupStrokeTracer(document.getElementById('cv'), { s: strokes.map((x) => x.c) }, () => {
         finished = true;
-        colorIn(tw, tracer, strokes);
+        colorIn(tw, tracer, strokes, whole);
         drawDone(r);
       }, (n) => {
         Sfx.pop();
@@ -1650,7 +1678,7 @@ GAMES.draw = {
         r.step = p < 0 ? pic.parts.length : p;
         marks();
         if (p > before) tell();
-      }, lv, { colors: strokes.map((x) => x.col), state, hide: lv === 2, skip: strokes.flatMap((x, i) => (x.wave ? [i] : [])) });
+      }, lv, { colors: strokes.map((x) => x.col), state, hide: lv === 2, group: strokes.map((x) => x.g), skip: strokes.flatMap((x, i) => (x.wave ? [i] : [])) });
     };
     document.getElementById('undo').onclick = () => {
       if (finished) return;
@@ -1672,11 +1700,11 @@ GAMES.draw = {
   },
 };
 // Fertig: Farben erscheinen unter den Strichen des Kindes, das Männchen winkt
-function colorIn(tw, tracer, strokes) {
+function colorIn(tw, tracer, strokes, whole) {
   const { W, H, ox, oy, sc, penW } = tracer.geo;
-  const pts = strokePoints({ s: strokes.map((x) => x.c) });
+  const pts = strokePoints({ s: whole.map((x) => x.c) });
   const box = (cls, inner) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${inner}</svg>`; return d; };
-  tw.prepend(box('draw-fill', `<g transform="translate(${ox} ${oy}) scale(${sc})">${strokes.map((x, i) => (x.f ? `<path d="${svgPath(pts[i])}" fill="${x.f}"/>` : '')).join('')}</g>`));
+  tw.prepend(box('draw-fill', `<g transform="translate(${ox} ${oy}) scale(${sc})">${whole.map((x, i) => (x.f ? `<path d="${svgPath(pts[i])}" fill="${x.f}"/>` : '')).join('')}</g>`));
   const ink = tracer.ink();
   const waving = strokes.map((x, i) => (x.wave ? `<path class="waving" style="transform-origin:${ox + x.wave[0] * sc}px ${oy + x.wave[1] * sc}px" d="${svgPath(ink[i].pts)}" stroke="${x.col}" stroke-width="${penW}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` : '')).join('');
   if (waving) tw.append(box('draw-fill top', waving));
@@ -3098,5 +3126,5 @@ async function parentArea(keepScroll = false) {
 Speech.init();
 Promise.all([Img.load(), Laura.load()]).finally(startScreen);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js?v=20261222a').catch(() => {});
+  navigator.serviceWorker.register('sw.js?v=20261222b').catch(() => {});
 }
