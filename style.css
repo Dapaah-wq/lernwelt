@@ -536,3 +536,8 @@ body[data-island=school] { --sky1: #ffe3c2; --sky2: #fff6ea; --ground1: #ffe1b3;
   .game:has(.draw-wrap) .row { position: absolute; right: 0; bottom: 8px; flex-direction: column; width: auto; z-index: 3; }
   .game:has(.draw-wrap) .draw-wrap { margin-right: 110px; width: auto; align-self: stretch; }
 }
+
+/* Zahlen an den Ecken (Viereck: 1 - 2 - 3 - 4) */
+.draw-wrap .end-dot { width: 40px; height: 40px; margin: -20px 0 0 -20px; display: grid; place-items: center; transform: none; font-size: 34px; }
+.draw-wrap .end-dot.num::after { content: attr(data-n); position: absolute; inset: 3px 0 0; display: grid; place-items: center; font-size: 17px; font-weight: 800; color: #5b3a00; }
+.start-dot.num { width: 36px; height: 36px; margin: -18px 0 0 -18px; display: grid; place-items: center; color: #fff; font-size: 19px; font-weight: 800; line-height: 1; }

@@ -494,6 +494,7 @@ const praise = () => {
 // ---------------------------------------------------------------------
 // Bildschirme
 // ---------------------------------------------------------------------
+const APP_V = '20261222c'; // bei jeder Änderung erhöhen (auch index.html, sw.js)
 let current = 'start';
 function show(name, html) {
   stopAudio();
@@ -501,6 +502,7 @@ function show(name, html) {
   current = name;
   app.innerHTML = html;
   fitScreen();
+  if (newVersion) setTimeout(updateIfIdle, 50);
   setTimeout(fitScreen, 30); // nochmal, nachdem das Spiel seinen Inhalt eingefüllt hat
 }
 // Passt der Bildschirm nicht ganz hinein (kleines Handy, flaches Tablet, schmales
@@ -1452,6 +1454,9 @@ function setupStrokeTracer(canvas, ch, onDone, onStroke, lv = 2, o = null) {
     const P = paths[doneN];
     sDot.style.display = eDot.style.display = '';
     place(sDot, P[0]); place(eDot, P[P.length - 1]);
+    const num = o && o.num && o.num[doneN]; // Ecken mit Zahlen verbinden
+    sDot.textContent = num ? num[0] : ''; eDot.dataset.n = num ? num[1] : '';
+    sDot.classList.toggle('num', !!num); eDot.classList.toggle('num', !!num);
     if (o && cum[doneN][P.length - 1] <= tol * 1.2) eDot.style.display = 'none'; // Pünktchen: nur antippen
   }
   const line = (P, w, color, dash) => {
@@ -1484,9 +1489,16 @@ function setupStrokeTracer(canvas, ch, onDone, onStroke, lv = 2, o = null) {
         for (let k = 1; k < n; k++) { const i = cum[doneN].findIndex((c) => c >= (L * k) / n); ctx.beginPath(); ctx.arc(P[i][0], P[i][1], Math.max(4, unit * 0.013), 0, 7); ctx.fill(); }
       }
     } else if (doneN < paths.length) { line(paths[doneN], lineW, '#ddd0ff'); line(paths[doneN], 3, '#9d86e0', [8, 9]); arrow(paths[doneN]); }
-    if (o && o.group && !finished) { // Viereck: Sterne an den nächsten Ecken schon blass zeigen
-      ctx.save(); ctx.globalAlpha = 0.4; ctx.font = '24px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      paths.forEach((P, i) => { if (i > doneN && o.group[i] === o.group[doneN]) ctx.fillText('⭐', ...P[P.length - 1]); });
+    if (o && o.num && !finished && o.num[doneN]) { // die übrigen Ecken schon mit ihrer Zahl zeigen
+      const now = o.num[doneN], seen = new Set(now);
+      ctx.save(); ctx.font = '800 17px ' + getComputedStyle(document.body).fontFamily; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      paths.forEach((P, i) => {
+        if (i <= doneN || o.group[i] !== o.group[doneN] || seen.has(o.num[i][1])) return;
+        seen.add(o.num[i][1]);
+        const q = P[P.length - 1];
+        ctx.beginPath(); ctx.arc(q[0], q[1], 14, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#9d86e0'; ctx.stroke();
+        ctx.fillStyle = '#6a4fd0'; ctx.fillText(o.num[i][1], q[0], q[1] + 1);
+      });
       ctx.restore();
     }
     ink.forEach((s, i) => { if (!(finished && o && o.skip && o.skip.includes(i))) line(s.pts, penW, s.color); });
@@ -1603,14 +1615,16 @@ function setupStrokeTracer(canvas, ch, onDone, onStroke, lv = 2, o = null) {
 // 🐣 Linien nachfahren, 🐥 vorgemalt + Hilfspunkte, 🦅 frei malen neben einer Vorlage.
 // Beim Malen gibt es kein "falsch": Wer sein Bild fertig malt, bekommt den Stern.
 const picStrokes = (p) => p.parts.flatMap((x) => x.s);
-// 🐣: Eckige Formen Seite für Seite (Viereck = 4 Striche, jeder mit eigenem Stern).
+// 🐣 und 🐥: Eckige Formen Seite für Seite (Viereck = 4 Striche, Ecken mit Zahlen 1-2-3-4).
+// a/b = Zahl am Anfang und am Ende der Seite.
 // Seiten, die auf dem Bildschirm zu kurz wären, bleiben ein Strich.
 function splitSides(list, pxPerUnit) {
   return list.flatMap((x, g) => {
     const p = x.c.map((c) => [c[1], c[2]]);
     const eckig = x.c.length > 2 && x.c.every((c) => c[0] !== 'A');
     if (!eckig || p.some((q, i) => i && Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) * pxPerUnit < 45)) return [{ ...x, g }];
-    return p.slice(1).map((q, i) => ({ c: [['M', ...p[i]], ['L', ...q]], col: x.col, g }));
+    const zu = Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]) < 0.1;
+    return p.slice(1).map((q, i) => ({ c: [['M', ...p[i]], ['L', ...q]], col: x.col, g, a: i + 1, b: zu && i === p.length - 2 ? 1 : i + 2 }));
   });
 }
 const svgPath = (pts) => pts.map((q, i) => `${i ? 'L' : 'M'}${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join('');
@@ -1653,7 +1667,7 @@ GAMES.draw = {
     const whole = picStrokes(pic);
     const all = strokePoints({ s: whole.map((x) => x.c) }).flat(), span = (i) => Math.max(...all.map((p) => p[i])) - Math.min(...all.map((p) => p[i]));
     const sheet = document.getElementById('tw').getBoundingClientRect();
-    const sides = splitSides(whole, lv === 1 ? Math.min((sheet.height * 0.84) / span(1), (sheet.width * 0.84) / span(0)) : 0);
+    const sides = splitSides(whole, Math.min((sheet.height * 0.84) / span(1), (sheet.width * 0.84) / span(0)));
     const strokes = sides;
     let formN = 0; // Strichzahl am Ende jedes Teils
     const ends = pic.parts.map((x) => { formN += x.s.length; return sides.filter((q) => q.g < formN).length; });
@@ -1678,7 +1692,7 @@ GAMES.draw = {
         r.step = p < 0 ? pic.parts.length : p;
         marks();
         if (p > before) tell();
-      }, lv, { colors: strokes.map((x) => x.col), state, hide: lv === 2, group: strokes.map((x) => x.g), skip: strokes.flatMap((x, i) => (x.wave ? [i] : [])) });
+      }, lv, { colors: strokes.map((x) => x.col), state, hide: lv === 2, group: strokes.map((x) => x.g), num: strokes.map((x) => (x.a ? [x.a, x.b] : null)), skip: strokes.flatMap((x, i) => (x.wave ? [i] : [])) });
     };
     document.getElementById('undo').onclick = () => {
       if (finished) return;
@@ -2886,7 +2900,7 @@ async function parentArea(keepScroll = false) {
   show('parent', `
     <div class="parent">
       <h2>Elternbereich</h2>
-      <p class="note">Alle Änderungen werden sofort gespeichert. Die Daten bleiben nur auf diesem Gerät.</p>
+      <p class="note">Alle Änderungen werden sofort gespeichert. Die Daten bleiben nur auf diesem Gerät.<br>App-Version: <b>${APP_V}</b></p>
 
       <h3>Kind</h3>
       <label>Name (wird zur Begrüßung und beim Loben gesagt)<br><input type="text" id="name" value="${esc(st.childName)}" placeholder="z. B. Mia"></label>
@@ -3125,6 +3139,26 @@ async function parentArea(keepScroll = false) {
 // ---------------------------------------------------------------------
 Speech.init();
 Promise.all([Img.load(), Laura.load()]).finally(startScreen);
+// Neue Version holen: Wird die App nur in den Hintergrund gelegt, lädt das Tablet sie nie neu.
+// Deshalb beim Zurückkommen (und alle 10 Minuten) nachsehen und neu laden, aber nie mitten im Spiel.
+let newVersion = false;
+function updateIfIdle() {
+  if (!newVersion || !['start', 'home'].includes(current)) return;
+  let tried = null;
+  try { tried = sessionStorage.getItem('upd'); sessionStorage.setItem('upd', newVersion); } catch (e) { return; }
+  if (tried !== newVersion) location.reload(); // nur ein Versuch pro Version
+}
+async function checkVersion() {
+  try {
+    const m = (await (await fetch('sw.js', { cache: 'no-store' })).text()).match(/V = '([^']+)'/);
+    if (m && m[1] !== APP_V) { newVersion = m[1]; updateIfIdle(); }
+  } catch (e) { /* offline: später wieder */ }
+}
+if (location.protocol !== 'file:') {
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
+  setInterval(checkVersion, 600000);
+  setTimeout(checkVersion, 1500);
+}
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js?v=20261222b').catch(() => {});
+  navigator.serviceWorker.register('sw.js?v=' + APP_V).catch(() => {});
 }
