@@ -100,6 +100,10 @@ function lauraTexts() {
   SCHOOL_WORLDS.forEach((w) => add(w.name + '!'));
   Object.values(GRAPHEME_WORDS).forEach((list) => list.forEach(([, w]) => add(w + '.')));
 
+  // Malen
+  add(...Object.values(DRAW_TEXT));
+  PICS.forEach((p) => add(`Wir malen ${p.wen}!`, ...p.parts.map((x) => x.say)));
+
   // doppelte Einträge (gleicher Schlüssel) entfernen
   // Die App sucht Satz für Satz, also auch hier in einzelne Sätze teilen
   const seen = new Set();

@@ -275,6 +275,7 @@ body[data-world=city]  { --sky1: #ffeccc; --sky2: #fffaf0; --ground1: #f2dfb8; -
 body[data-world=dino]  { --sky1: #dff5d0; --sky2: #f3fbe9; --ground1: #bfe3a0; --ground2: #a2d47c; --hill1: #8fcb6c; --hill2: #7dbf58; --accent: #3fa35f; }
 body[data-world=bayou] { --sky1: #d9f2ea; --sky2: #f0fbf7; --ground1: #9fd8c2; --ground2: #7cc6a9; --hill1: #6fbf9e; --hill2: #5fb08f; --accent: #2a8a6e; }
 body[data-world=ice] .cell { background: radial-gradient(circle at 35% 30%, #fff, #e3f4ff 55%, #b9dff8); box-shadow: 0 6px 0 #9cc9ea, 0 10px 18px #0001; }
+body[data-world=paint] { --sky1: #ffe3d6; --sky2: #fff8f3; --ground1: #ffe9b8; --ground2: #ffd98c; --hill1: #ffc7ae; --hill2: #ffb798; --accent: #ee6c40; }
 
 #deco { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
 #deco span { position: absolute; opacity: .35; animation: float 6s ease-in-out infinite; }
@@ -511,3 +512,27 @@ body[data-island=school] { --sky1: #ffe3c2; --sky2: #fff6ea; --ground1: #ffe1b3;
 #app, #app * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 #app input, #app textarea, #app select { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 #app button, #app .island, #app .cnt, #app .leaf, #app .sheet-l { touch-action: manipulation; }
+
+/* ---------- Malen ---------- */
+.pic-pick { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: clamp(10px, 2.5vw, 26px); padding-bottom: 10px; }
+.pic-btn { min-width: 0; min-height: 0; background: var(--card); border-radius: var(--radius); box-shadow: 0 8px 0 #0002, 0 12px 24px #0001; padding: clamp(8px, 2vmin, 22px); transition: transform .1s; }
+.pic-btn:active { transform: scale(.96); }
+.pic-svg { display: block; width: 100%; height: 100%; }
+.draw-wrap { background: #fff; }
+.draw-fill { position: absolute; inset: 0; pointer-events: none; animation: fade 1s; }
+.draw-fill svg { width: 100%; height: 100%; display: block; }
+.waving { animation: waving .7s ease-in-out infinite alternate; }
+@keyframes waving { from { transform: rotate(8deg); } to { transform: rotate(-32deg); } }
+.free-row { flex: 1; width: 100%; min-height: 0; display: flex; gap: clamp(8px, 2vw, 20px); }
+.free-model { flex: none; width: 24%; max-height: 240px; background: var(--card); border-radius: var(--radius); padding: 12px; box-shadow: 0 6px 0 #0001; align-self: flex-start; aspect-ratio: 1; }
+#ready:disabled { opacity: .35; }
+@media (orientation: portrait) {
+  .pic-pick { grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(3, minmax(0, 1fr)); }
+  .free-row { flex-direction: column; }
+  .free-model { width: auto; height: 20%; align-self: center; }
+}
+/* Handy quer: Knöpfe neben das Blatt, damit das Bild groß genug bleibt */
+@media (orientation: landscape) and (max-height: 480px) {
+  .game:has(.draw-wrap) .row { position: absolute; right: 0; bottom: 8px; flex-direction: column; width: auto; z-index: 3; }
+  .game:has(.draw-wrap) .draw-wrap { margin-right: 110px; width: auto; align-self: stretch; }
+}

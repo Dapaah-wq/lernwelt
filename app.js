@@ -125,6 +125,7 @@ const GAME_INFO = {
   plus:     { name: 'Rechnen', start: 1, lv: ['Plus bis 5, mit Punkten', 'Plus bis 10', 'Plus und Minus bis 10'] },
   blitz:  { name: 'Blitzblick', start: 1, lv: ['1 bis 3, wie auf dem Würfel', 'bis 5, wie auf dem Würfel', 'bis 6, durcheinander, kürzer zu sehen'] },
   feed:   { name: 'Dino füttern', start: 1, lv: ['1 bis 5, mit Punkten', '3 bis 10', 'Weiterzählen: Der Dino hat schon ein paar'] },
+  draw:   { name: 'Bilder malen', start: 1, bonus: true, lv: ['Linien nachfahren', 'Strich wird kurz gezeigt, dann nur Hilfspunkte', 'frei malen nach einer kleinen Vorlage (ohne Bewertung)'] },
   // Schulinsel
   sheetpaar: { name: 'Laut-Paare finden', start: 1, school: true, lv: ['sch, ei, au, st der Reihe nach', 'alle 8 durcheinander', 'durcheinander, nur gehört'] },
   lautpaar: { name: 'Laut-Paare', start: 1, school: true, lv: ['sch, ei, au gegen einen Buchstaben', 'sch, ei, au, eu, 3 zur Wahl', 'auch st und sp, 4 zur Wahl'] },
@@ -599,7 +600,8 @@ function startScreen() {
 let currentIsland = 'home';
 const preschoolGames = () => WORLDS.flatMap((w) => visibleGames(w).map(([g]) => g)).filter((g) => GAME_INFO[g]);
 function starsCollected() { return preschoolGames().reduce((n, g) => n + levelState(g).won.filter(Boolean).length, 0); }
-const starsNeeded = () => Math.ceil((preschoolGames().length * 3) / 2);
+// Malen ist Bonus: Sterne zählen mit, die Hürde fürs Schiff steigt dadurch nicht
+const starsNeeded = () => Math.ceil((preschoolGames().filter((g) => !GAME_INFO[g].bonus).length * 3) / 2);
 // Laura muss die Sätze der Schulinsel schon sprechen können, sonst bleibt sie versteckt
 const schoolAudioReady = () => lauraHas(...SCHOOL_AUDIO);
 function boatVisible() {
@@ -692,16 +694,16 @@ function home(greet = false) {
 }
 // Inseln frei verteilen, ohne Weg und ohne Reihenfolge: jede Welt steht für sich.
 const MAP_SPOTS = {
-  wide: [[17, 30], [50, 24], [83, 32], [24, 76], [55, 74], [85, 77]],
-  tall: [[28, 17], [73, 23], [27, 50], [72, 54], [30, 84], [74, 85]],
+  wide: [[13, 27], [38, 22], [63, 27], [87, 24], [13, 75], [38, 77], [63, 74]],
+  tall: [[28, 13], [73, 15], [27, 38], [72, 40], [28, 63], [73, 65], [28, 87]],
 };
 // Variante "Begleiter in der Mitte": Welten im Kreis um das Zuhause
 const MAP_HUB = {
-  wide: [[27, 20], [73, 20], [89, 54], [73, 86], [27, 86], [11, 54]],
-  tall: [[50, 11], [80, 31], [80, 69], [50, 89], [20, 69], [20, 31]],
+  wide: [[27, 20], [73, 20], [89, 54], [73, 86], [27, 86], [11, 54], [91, 14]],
+  tall: [[50, 11], [80, 31], [80, 69], [50, 89], [20, 69], [20, 31], [12, 92]],
 };
 // Schiff und Schulinsel
-const BOAT_SPOT = { free: { wide: [50, 50], tall: [50, 37] }, hub: { wide: [9, 14], tall: [88, 92] }, school: { wide: [80, 72], tall: [72, 78] } };
+const BOAT_SPOT = { free: { wide: [87, 74], tall: [73, 88] }, hub: { wide: [9, 14], tall: [88, 92] }, school: { wide: [80, 72], tall: [72, 78] } };
 const SCHOOL_SPOTS = { wide: [[20, 30], [55, 26], [30, 74]], tall: [[28, 17], [72, 40], [28, 63]] };
 function layoutMap(fallback = false) {
   const map = document.getElementById('map');
@@ -863,6 +865,7 @@ const HOWTO = {
   build:    [['🖼️', 'Du siehst ein Bild und hörst das Wort.'], ['🔤', 'Tippe die Buchstaben der Reihe nach an.']],
   sheetpaar: [['🔤', 'Auf dem Blatt liegen Laut-Paare.'], ['👆', 'Hör zu und tippe auf das richtige.']],
   lautpaar: [['🖼️', 'Du siehst ein Bild und hörst das Wort.'], ['👂', 'Manche Laute schreibt man mit mehreren Buchstaben.'], ['👆', 'Tippe auf die Buchstaben, mit denen das Wort anfängt.']],
+  draw:   [['⭐', 'Fang beim grünen Punkt an und fahr bis zum Stern.']],
   blitz:  [['👀', 'Die Dinge sind nur ganz kurz zu sehen.'], ['🔢', 'Dann tippst du, wie viele es waren.']],
   feed:   [['🦕', 'Der Dino sagt, wie viele Äpfel er möchte.'], ['🍎', 'Tippe die Äpfel an, dann kommen sie auf den Teller.'], ['✅', 'Wenn es genau so viele sind, tippst du auf den grünen Haken.']],
 };
@@ -913,6 +916,7 @@ const Hand = {
   stop() { clearInterval(this.timer); this.timer = null; },
   hide() { this.stop(); if (this.el) { this.el.style.opacity = 0; this.el.classList.remove('tap'); } },
 };
+const yourTurn = (g) => (g === 'draw' ? 'Jetzt du!' : g === 'trace' ? 'Jetzt du! Fahr mit dem Finger über den Buchstaben.' : 'Jetzt du! Tippe da, wo die Hand ist.');
 async function guide(r) {
   const alive = () => round === r && current === 'game' && !r.practiceDone;
   await wait(60);
@@ -925,7 +929,7 @@ async function guide(r) {
   say('Schau mal, so geht das.', { queue: true });
   await Hand.demo(r.hint && r.hint());
   if (!alive()) return;
-  await say(r.game === 'trace' ? 'Jetzt du! Fahr mit dem Finger über den Buchstaben.' : 'Jetzt du! Tippe da, wo die Hand ist.', { queue: true });
+  await say(yourTurn(r.game), { queue: true });
   if (!alive()) return;
   Hand.follow(() => (alive() && r.hint ? r.hint() : null));
 }
@@ -940,7 +944,7 @@ async function explainHere() {
   stopAudio();
   Hand.hide();
   r.helpedStep = s0;
-  for (const [, t] of HOWTO[r.game]) { if (!alive()) return; await say(t, { queue: true }); }
+  for (const [, t] of r.howto || HOWTO[r.game]) { if (!alive()) return; await say(t, { queue: true }); }
   if (!alive()) return;
   if (r.instr) await r.instr();
   if (!alive()) return;
@@ -949,7 +953,7 @@ async function explainHere() {
     say('Schau mal, so geht das.', { queue: true });
     await Hand.demo(t);
     if (!alive()) return;
-    await say(r.game === 'trace' ? 'Jetzt du! Fahr mit dem Finger über den Buchstaben.' : 'Jetzt du! Tippe da, wo die Hand ist.', { queue: true });
+    await say(yourTurn(r.game), { queue: true });
     if (!alive()) return;
     Hand.follow(() => (alive() && r.hint ? r.hint() : null));
   }
@@ -1407,8 +1411,11 @@ function strokePoints(def) {
     return pts;
   });
 }
-function setupStrokeTracer(canvas, ch, onDone, onStroke, lv = 2) {
-  const def = STROKES[ch];
+// Für ganze Bilder (Malen) kommt o dazu: { colors, state, hide, onFail }.
+// state merkt sich fertige Striche (in Bild-Koordinaten), damit beim Drehen nichts verloren geht.
+// hide = Linien nicht zeigen: jeder Strich wird einmal vorgemalt, danach bleiben nur Hilfspunkte.
+function setupStrokeTracer(canvas, ch, onDone, onStroke, lv = 2, o = null) {
+  const def = typeof ch === 'string' ? STROKES[ch] : ch;
   guardCanvas(canvas);
   const ctx = canvas.getContext('2d');
   const dpr = window.devicePixelRatio || 1;
@@ -1420,16 +1427,20 @@ function setupStrokeTracer(canvas, ch, onDone, onStroke, lv = 2) {
   const raw = strokePoints(def), allP = raw.flat();
   const minX = Math.min(...allP.map((p) => p[0])), maxX = Math.max(...allP.map((p) => p[0]));
   const minY = Math.min(...allP.map((p) => p[1])), maxY = Math.max(...allP.map((p) => p[1]));
-  const sc = Math.min((H * 0.7) / Math.max(100, maxY - minY), maxX > minX ? (W * 0.78) / (maxX - minX) : Infinity);
+  const sc = o ? Math.min((H * 0.84) / (maxY - minY), (W * 0.84) / (maxX - minX))
+    : Math.min((H * 0.7) / Math.max(100, maxY - minY), maxX > minX ? (W * 0.78) / (maxX - minX) : Infinity);
   const unit = 100 * sc, ox = W / 2 - ((minX + maxX) / 2) * sc, oy = H / 2 - ((minY + maxY) / 2) * sc;
   const paths = raw.map((pts) => pts.map(([x, y]) => [ox + x * sc, oy + y * sc]));
   const cum = paths.map((P) => { const c = [0]; for (let i = 1; i < P.length; i++) c.push(c[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return c; });
   // Wie genau: Stufe 1 großzügig, Stufe 3 genau (aber nie enger als eine Fingerkuppe)
-  const tol = Math.max(22, [0.15, 0.11, 0.08][lv - 1] * unit);
+  const tol = o ? Math.max(20, (o.hide ? 0.13 : 0.1) * unit) : Math.max(22, [0.15, 0.11, 0.08][lv - 1] * unit);
   const startTol = Math.max(30, tol * 1.5);
-  const lineW = Math.max(18, unit * 0.16), penW = Math.max(12, unit * 0.09);
+  const lineW = o ? Math.max(12, unit * 0.06) : Math.max(18, unit * 0.16), penW = o ? Math.max(6, unit * 0.026) : Math.max(12, unit * 0.09);
+  const toUnit = (p) => [(p[0] - ox) / sc, (p[1] - oy) / sc], toPx = (p) => [ox + p[0] * sc, oy + p[1] * sc];
+  let fails = 0, demoTo = -1, demoTimer = null; // nur beim Vormalen (o.hide)
 
   let doneN = 0, ink = [], cur = null, idx = 0, finished = false, hue = rand(360);
+  if (o) { doneN = o.state.ink.length; ink = o.state.ink.map((s) => ({ color: s.color, pts: s.u.map(toPx) })); }
   const wrap = canvas.parentElement;
   wrap.querySelectorAll('.start-dot, .end-dot').forEach((d) => d.remove());
   const sDot = document.createElement('span'); sDot.className = 'start-dot';
@@ -1441,6 +1452,7 @@ function setupStrokeTracer(canvas, ch, onDone, onStroke, lv = 2) {
     const P = paths[doneN];
     sDot.style.display = eDot.style.display = '';
     place(sDot, P[0]); place(eDot, P[P.length - 1]);
+    if (o && cum[doneN][P.length - 1] <= tol * 1.2) eDot.style.display = 'none'; // Pünktchen: nur antippen
   }
   const line = (P, w, color, dash) => {
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = w; ctx.strokeStyle = color;
@@ -1458,16 +1470,28 @@ function setupStrokeTracer(canvas, ch, onDone, onStroke, lv = 2) {
   }
   function redraw() {
     ctx.clearRect(0, 0, W, H);
-    paths.forEach((P) => line(P, lineW, '#efe8ff'));
-    paths.forEach((P) => line(P, 3, '#cbbcf0', [8, 9]));
-    if (doneN < paths.length) { line(paths[doneN], lineW, '#ddd0ff'); line(paths[doneN], 3, '#9d86e0', [8, 9]); arrow(paths[doneN]); }
-    ink.forEach((s) => line(s.pts, penW, s.color));
+    const hidden = o && o.hide && fails < 2; // nach zwei Fehlversuchen hilft die Linie doch
+    if (!o) {
+      paths.forEach((P) => line(P, lineW, '#efe8ff'));
+      paths.forEach((P) => line(P, 3, '#cbbcf0', [8, 9]));
+    } else if (!o.hide) paths.slice(doneN).forEach((P) => line(P, 3, '#d9cff5', [6, 8]));
+    if (doneN < paths.length && hidden) {
+      const P = paths[doneN], L = cum[doneN][P.length - 1];
+      if (demoTo > 0) line(P.slice(0, demoTo + 1), penW * 1.4, '#b9a3f5');
+      else if (L > tol * 1.2) { // Hilfspunkte auf dem Weg
+        const n = Math.max(2, Math.round(L / (unit * 0.22)));
+        ctx.fillStyle = '#b9a3f5';
+        for (let k = 1; k < n; k++) { const i = cum[doneN].findIndex((c) => c >= (L * k) / n); ctx.beginPath(); ctx.arc(P[i][0], P[i][1], Math.max(4, unit * 0.013), 0, 7); ctx.fill(); }
+      }
+    } else if (doneN < paths.length) { line(paths[doneN], lineW, '#ddd0ff'); line(paths[doneN], 3, '#9d86e0', [8, 9]); arrow(paths[doneN]); }
+    ink.forEach((s, i) => { if (!(finished && o && o.skip && o.skip.includes(i))) line(s.pts, penW, s.color); });
     if (cur) line(cur.pts, penW, cur.color);
   }
   const pos = (e) => { const r = canvas.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H]; };
   function advance(q) { // true = noch auf dem Weg
     const P = paths[doneN], C = cum[doneN];
-    const back = unit * 0.15, ahead = unit * 0.35;
+    // kleine Formen (Fenster, Äpfel): nur ein Stück vorausschauen, sonst gäbe es Abkürzungen
+    const back = unit * 0.15, ahead = o ? Math.min(unit * 0.35, Math.max(tol, C[C.length - 1] * 0.3)) : unit * 0.35;
     let best = -1, bestD = Infinity;
     for (let j = idx; j >= 0 && C[idx] - C[j] <= back; j--) { const d = Math.hypot(P[j][0] - q[0], P[j][1] - q[1]); if (d < bestD) { bestD = d; best = j; } }
     for (let j = idx + 1; j < P.length && C[j] - C[idx] <= ahead; j++) { const d = Math.hypot(P[j][0] - q[0], P[j][1] - q[1]); if (d < bestD) { bestD = d; best = j; } }
@@ -1475,17 +1499,53 @@ function setupStrokeTracer(canvas, ch, onDone, onStroke, lv = 2) {
     if (best > idx) idx = best;
     return true;
   }
+  // Zwischenpunkte prüfen, damit schnelles Wischen keine Abkürzung erlaubt
+  function follow(from, to) {
+    const n = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 4);
+    for (let i = 1; i <= n; i++) if (!advance([from[0] + ((to[0] - from[0]) * i) / n, from[1] + ((to[1] - from[1]) * i) / n])) return false;
+    return true;
+  }
+  // Malen: Kreis und Viereck dürfen auch andersherum gemalt werden
+  function otherWay(p) {
+    const P = paths[doneN], E = P[P.length - 1];
+    if (!o || Math.hypot(P[0][0] - E[0], P[0][1] - E[1]) > 1) return false;
+    const turn = () => { P.reverse(); const c = [0]; for (let i = 1; i < P.length; i++) c.push(c[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); cum[doneN] = c; };
+    turn(); idx = 0;
+    const all = [...cur.pts, p];
+    if (all.every((q, i) => !i || follow(all[i - 1], q))) return true;
+    turn();
+    return false;
+  }
   const atEnd = () => cum[doneN][cum[doneN].length - 1] - cum[doneN][idx] <= Math.max(tol * 0.6, unit * 0.06);
   function fail() {
     cur = null; idx = 0;
     Sfx.tone([300, 240], 0.12, 'triangle', 0.08, 0.08); // leises "nochmal"
+    fails++;
     redraw();
+    if (o && o.hide && fails < 2) demo();
   }
   function strokeDone() {
-    ink.push(cur); cur = null; idx = 0; doneN++;
-    if (onStroke) onStroke();
+    if (o && cur.pts.length > 1) cur.pts.push(paths[doneN][paths[doneN].length - 1]); // Lücke am Ende schließen
+    ink.push(cur); if (o) o.state.ink.push({ color: cur.color, u: cur.pts.map(toUnit) });
+    cur = null; idx = 0; doneN++; fails = 0;
+    if (doneN >= paths.length) finished = true;
+    if (onStroke) onStroke(doneN);
     redraw(); showDots();
-    if (doneN >= paths.length && !finished) { finished = true; onDone(); }
+    if (finished) onDone(); else demo();
+  }
+  // Strich vormalen: läuft einmal vom Start zum Stern, danach bleiben die Hilfspunkte
+  function demo() {
+    clearInterval(demoTimer); demoTo = -1;
+    if (!o || !o.hide || finished || doneN >= paths.length) return;
+    const P = paths[doneN], L = cum[doneN][P.length - 1];
+    if (L <= tol * 1.2) return redraw();
+    const t0 = Date.now(), dur = Math.min(1800, Math.max(500, (L / unit) * 900));
+    demoTimer = setInterval(() => {
+      if (!canvas.isConnected) return clearInterval(demoTimer);
+      const k = (Date.now() - t0) / dur;
+      if (k >= 1.35) { clearInterval(demoTimer); demoTo = -1; } else demoTo = Math.min(P.length - 1, Math.max(1, Math.round(k * (P.length - 1))));
+      if (!cur) redraw();
+    }, 33);
   }
   canvas.onpointerdown = (e) => {
     if (finished || cur) return;
@@ -1496,33 +1556,209 @@ function setupStrokeTracer(canvas, ch, onDone, onStroke, lv = 2) {
     }
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* egal */ }
     hue = (hue + 47) % 360;
-    cur = { color: `hsl(${hue} 80% 55%)`, pts: [p] }; idx = 0;
+    clearInterval(demoTimer); demoTo = -1;
+    cur = { color: o ? o.colors[doneN] : `hsl(${hue} 80% 55%)`, pts: [p], id: e.pointerId }; idx = 0;
     redraw();
   };
   canvas.onpointermove = (e) => {
-    if (!cur) return;
+    if (!cur || e.pointerId !== cur.id) return; // zweiter Finger oder Handballen zählt nicht
     const p = pos(e), last = cur.pts[cur.pts.length - 1];
     const dist = Math.hypot(p[0] - last[0], p[1] - last[1]);
     if (dist < 2) return;
-    // Zwischenpunkte prüfen, damit schnelles Wischen keine Abkürzung erlaubt
-    const n = Math.ceil(dist / 4);
-    for (let i = 1; i <= n; i++) {
-      const q = [last[0] + ((p[0] - last[0]) * i) / n, last[1] + ((p[1] - last[1]) * i) / n];
-      if (!advance(q)) return fail();
-    }
+    if (!follow(last, p) && !otherWay(p)) return fail();
     cur.pts.push(p);
     if (atEnd()) return strokeDone();
     line([last, p], penW, cur.color);
   };
-  const up = () => { // vor dem Ziel losgelassen: Strich verschwindet (Pünktchen reicht Antippen)
-    if (!cur) return;
+  const up = (e) => { // vor dem Ziel losgelassen: Strich verschwindet (Pünktchen reicht Antippen)
+    if (!cur || e.pointerId !== cur.id) return;
     const C = cum[doneN];
     if (C[C.length - 1] <= tol * 1.2) return strokeDone();
     fail();
   };
   canvas.onpointerup = up; canvas.onpointercancel = up;
-  redraw(); showDots();
-  return { strokes: true, clear() { if (!finished) { ink = []; cur = null; doneN = 0; idx = 0; redraw(); showDots(); } } };
+  redraw(); showDots(); demo();
+  return { strokes: true, geo: { W, H, ox, oy, sc, penW }, ink: () => ink, redraw,
+    undo() { // letzten Strich wegwischen
+      if (finished || cur || !ink.length) return;
+      ink.pop(); if (o) o.state.ink.pop(); doneN--; idx = 0; fails = 0; redraw(); showDots(); demo();
+    },
+    clear() { if (!finished) { ink = []; cur = null; doneN = 0; idx = 0; redraw(); showDots(); } } };
+}
+
+// ---------- Malen: Bilder Strich für Strich ----------
+// 🐣 Linien nachfahren, 🐥 vorgemalt + Hilfspunkte, 🦅 frei malen neben einer Vorlage.
+// Beim Malen gibt es kein "falsch": Wer sein Bild fertig malt, bekommt den Stern.
+const picStrokes = (p) => p.parts.flatMap((x) => x.s);
+const svgPath = (pts) => pts.map((q, i) => `${i ? 'L' : 'M'}${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join('');
+function picSVG(p) {
+  const st = picStrokes(p), pts = strokePoints({ s: st.map((x) => x.c) }), all = pts.flat();
+  const x0 = Math.min(...all.map((q) => q[0])) - 5, x1 = Math.max(...all.map((q) => q[0])) + 5;
+  const y0 = Math.min(...all.map((q) => q[1])) - 5, y1 = Math.max(...all.map((q) => q[1])) + 5;
+  return `<svg class="pic-svg" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${
+    st.map((x, i) => `<path d="${svgPath(pts[i])}" stroke="${x.col}" fill="${x.f || 'none'}"/>`).join('')}</svg>`;
+}
+function drawPicker() {
+  if (timeIsUp()) return pauseScreen();
+  show('drawpick', `
+    <div class="game">
+      <div class="topbar">
+        <button class="icon-btn" id="homeBtn" aria-label="Zurück">🏠</button>
+        <h2 class="title">${LEVEL_ICONS[level('draw') - 1]} Bilder malen</h2>
+        <button class="icon-btn" id="again" aria-label="Nochmal hören">🔊</button>
+      </div>
+      <div class="pic-pick">${PICS.map((p) => `<button class="pic-btn" data-id="${p.id}" aria-label="${p.name}">${picSVG(p)}</button>`).join('')}</div>
+    </div>`);
+  const ask = () => say(DRAW_TEXT.pick);
+  ask();
+  document.getElementById('again').onclick = ask;
+  document.getElementById('homeBtn').onclick = () => goBack();
+  document.querySelectorAll('.pic-btn').forEach((b) => (b.onclick = () => { Sfx.pop(); startRound('draw', { pic: b.dataset.id }); }));
+}
+GAMES.draw = {
+  next() {
+    const r = round;
+    if (!r.practice && !r.pic) return drawPicker();
+    // Übungsrunde: nur der Kreis der Sonne
+    const pic = r.practice ? { ...PICS[0], parts: PICS[0].parts.slice(0, 1) } : PICS.find((p) => p.id === r.pic) || PICS[0];
+    const lv = r.practice ? 1 : level('draw');
+    if (lv === 3) return drawFree(r, pic);
+    const strokes = picStrokes(pic);
+    const ends = []; pic.parts.reduce((n, x) => (ends.push(n + x.s.length), n + x.s.length), 0); // Strichzahl am Ende jedes Teils
+    const partOf = (n) => ends.findIndex((e) => n < e);
+    r.total = pic.parts.length;
+    gameShell(`
+      <div class="trace-wrap draw-wrap" id="tw"></div>
+      <div class="row"><button class="big-btn light" id="undo" aria-label="Letzten Strich wegwischen">🧽</button></div>`);
+    const state = { ink: [] };
+    let tracer = null, finished = false;
+    const tell = (opts) => { const t = pic.parts[Math.max(0, partOf(state.ink.length))].say; task(t); return say(t, opts); };
+    r.instr = () => tell();
+    r.hint = () => document.querySelector('.start-dot');
+    const marks = () => document.querySelectorAll('.dots span').forEach((d, i) => d.classList.toggle('done', i < r.step));
+    const build = () => {
+      const tw = document.getElementById('tw');
+      if (!tw || round !== r || finished) return;
+      tw.innerHTML = '<canvas id="cv"></canvas>';
+      tracer = setupStrokeTracer(document.getElementById('cv'), { s: strokes.map((x) => x.c) }, () => {
+        finished = true;
+        colorIn(tw, tracer, strokes);
+        drawDone(r);
+      }, (n) => {
+        Sfx.pop();
+        const p = partOf(n), before = r.step;
+        r.step = p < 0 ? pic.parts.length : p;
+        marks();
+        if (p > before) tell();
+      }, lv, { colors: strokes.map((x) => x.col), state, hide: lv === 2, skip: strokes.flatMap((x, i) => (x.wave ? [i] : [])) });
+    };
+    document.getElementById('undo').onclick = () => {
+      if (finished) return;
+      tracer.undo();
+      const p = partOf(state.ink.length);
+      if (p !== r.step) { r.step = p; marks(); task(pic.parts[p].say); }
+    };
+    build();
+    r.relayout = build;
+    task(pic.parts[0].say);
+    if (!r.practice) {
+      (async () => {
+        const alive = () => round === r && current === 'game' && !state.ink.length;
+        await say(`Wir malen ${pic.wen}!`);
+        if (lv === 2 && alive()) await say(DRAW_TEXT.watch, { queue: true });
+        if (alive()) tell({ queue: true });
+      })();
+    }
+  },
+};
+// Fertig: Farben erscheinen unter den Strichen des Kindes, das Männchen winkt
+function colorIn(tw, tracer, strokes) {
+  const { W, H, ox, oy, sc, penW } = tracer.geo;
+  const pts = strokePoints({ s: strokes.map((x) => x.c) });
+  const box = (cls, inner) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${inner}</svg>`; return d; };
+  tw.prepend(box('draw-fill', `<g transform="translate(${ox} ${oy}) scale(${sc})">${strokes.map((x, i) => (x.f ? `<path d="${svgPath(pts[i])}" fill="${x.f}"/>` : '')).join('')}</g>`));
+  const ink = tracer.ink();
+  const waving = strokes.map((x, i) => (x.wave ? `<path class="waving" style="transform-origin:${ox + x.wave[0] * sc}px ${oy + x.wave[1] * sc}px" d="${svgPath(ink[i].pts)}" stroke="${x.col}" stroke-width="${penW}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` : '')).join('');
+  if (waving) tw.append(box('draw-fill top', waving));
+}
+async function drawDone(r) {
+  if (r.practice) return practiceDone();
+  const tw = document.getElementById('tw');
+  if (tw) tw.classList.add('done');
+  r.clean = r.total; // kein "falsch" beim Malen
+  Sfx.good(); confetti(50);
+  const alive = () => round === r && current === 'game';
+  await wait(300);
+  if (!alive()) return;
+  // Mindestens drei Sekunden zum Anschauen, auch wenn keine Stimme läuft
+  await Promise.all([wait(3200), (async () => { await say(DRAW_TEXT.nice); if (alive() && Math.random() < 0.5) await say(DRAW_TEXT.paper, { queue: true }); })()]);
+  if (alive()) reward();
+}
+// 🦅 Frei malen: leeres Blatt, kleine Vorlage daneben, grüner Haken wenn fertig
+function drawFree(r, pic) {
+  r.total = 1;
+  r.howto = [['🖼️', DRAW_TEXT.free], ['✅', DRAW_TEXT.done]];
+  gameShell(`
+    <div class="free-row">
+      <div class="free-model">${picSVG(pic)}</div>
+      <div class="trace-wrap draw-wrap" id="tw"></div>
+    </div>
+    <div class="row">
+      <button class="big-btn light" id="undo" aria-label="Letzten Strich wegwischen">🧽</button>
+      <button class="big-btn green" id="ready" aria-label="Fertig" disabled>✔</button>
+    </div>`);
+  task(DRAW_TEXT.free);
+  const ink = []; // Striche, Mitte = 0/0, Maß = kürzere Seite (bleibt beim Drehen erhalten)
+  const colors = [...new Set(picStrokes(pic).map((x) => x.col))];
+  const ready = document.getElementById('ready');
+  let redraw = () => {}, finished = false;
+  const length = () => ink.reduce((n, s) => n + s.pts.reduce((m, p, i) => (i ? m + Math.hypot(p[0] - s.pts[i - 1][0], p[1] - s.pts[i - 1][1]) : 0), 0), 0);
+  const check = () => { ready.disabled = length() < 0.8; };
+  const build = () => {
+    const tw = document.getElementById('tw');
+    if (!tw || round !== r) return;
+    tw.innerHTML = '<canvas id="cv"></canvas>';
+    redraw = setupFreeCanvas(document.getElementById('cv'), ink, colors, () => finished, check);
+  };
+  document.getElementById('undo').onclick = () => { if (!finished && ink.length) { Sfx.pop(); ink.pop(); redraw(); check(); } };
+  ready.onclick = () => { if (finished || ready.disabled) return; finished = true; r.step = 1; drawDone(r); };
+  build();
+  r.relayout = build;
+  r.instr = async () => { await say(DRAW_TEXT.free); if (round === r && current === 'game') await say(DRAW_TEXT.done, { queue: true }); };
+  (async () => { await say(`Wir malen ${pic.wen}!`); if (round === r && current === 'game' && !ink.length) { await say(DRAW_TEXT.free, { queue: true }); if (round === r && current === 'game') await say(DRAW_TEXT.done, { queue: true }); } })();
+}
+function setupFreeCanvas(canvas, ink, colors, locked, onChange) {
+  guardCanvas(canvas);
+  const ctx = canvas.getContext('2d'), dpr = window.devicePixelRatio || 1, rect = canvas.getBoundingClientRect();
+  const W = rect.width, H = rect.height, M = Math.min(W, H), penW = Math.max(6, M * 0.022);
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); ctx.scale(dpr, dpr);
+  let cur = null, id = null, penAt = 0;
+  const px = (p) => [W / 2 + p[0] * M, H / 2 + p[1] * M];
+  const pos = (e) => { const q = canvas.getBoundingClientRect(); return [(((e.clientX - q.left) / q.width) * W - W / 2) / M, (((e.clientY - q.top) / q.height) * H - H / 2) / M]; };
+  const line = (s, from = 0) => {
+    ctx.lineCap = ctx.lineJoin = 'round'; ctx.lineWidth = penW; ctx.strokeStyle = s.color; ctx.beginPath();
+    s.pts.slice(from).forEach((p, i) => { const q = px(p); if (i) ctx.lineTo(q[0], q[1]); else { ctx.moveTo(q[0], q[1]); ctx.lineTo(q[0] + 0.1, q[1]); } }); ctx.stroke();
+  };
+  const redraw = () => { ctx.clearRect(0, 0, W, H); ink.forEach((s) => line(s)); };
+  canvas.onpointerdown = (e) => {
+    // Liegt die Hand beim Malen mit dem Stift auf dem Tablet, zählt sie nicht
+    if (e.pointerType === 'pen') penAt = Date.now(); else if (e.pointerType === 'touch' && Date.now() - penAt < 2500) return;
+    if (locked() || cur) return;
+    id = e.pointerId;
+    try { canvas.setPointerCapture(id); } catch (err) { /* egal */ }
+    cur = { color: colors[ink.length % colors.length], pts: [pos(e)] };
+    ink.push(cur); line(cur);
+  };
+  canvas.onpointermove = (e) => {
+    if (!cur || e.pointerId !== id) return;
+    if (e.pointerType === 'pen') penAt = Date.now();
+    const p = pos(e), last = cur.pts[cur.pts.length - 1];
+    if (Math.hypot(p[0] - last[0], p[1] - last[1]) * M < 1.5) return;
+    cur.pts.push(p); line(cur, cur.pts.length - 2);
+  };
+  canvas.onpointerup = canvas.onpointercancel = (e) => { if (cur && e.pointerId === id) { cur = null; onChange(); } };
+  redraw();
+  return redraw;
 }
 
 const LETTER_FONT = getComputedStyle(document.documentElement).getPropertyValue('--letter-font').trim() || 'sans-serif';
@@ -2862,5 +3098,5 @@ async function parentArea(keepScroll = false) {
 Speech.init();
 Promise.all([Img.load(), Laura.load()]).finally(startScreen);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js?v=20261217a').catch(() => {});
+  navigator.serviceWorker.register('sw.js?v=20261222a').catch(() => {});
 }

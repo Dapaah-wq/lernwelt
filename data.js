@@ -148,6 +148,7 @@ const WORLDS = [
     games: [['count', 'Wie viele?', '🔢'], ['more', 'Wo sind mehr?', '⚖️'], ['feed', 'Dino füttern', '🍎'], ['blitz', 'Blitzblick', '👀']] },
   { id: 'bayou', name: 'Formen und Rechnen', emoji: '🔷', deco: '🔶', color: '#4fb79a',
     games: [['shapes', 'Formen finden', '🔺'], ['shapeobj', 'Welche Form?', '🍕'], ['plus', 'Rechnen', '➕']] },
+  { id: 'paint', name: 'Malen', emoji: '🎨', deco: '🖍️', color: '#ff9a76', games: [['draw', 'Bilder malen', '🎨']] },
 ];
 
 // Mathe im Dino-Tal: Zahlwörter und Dinge zum Zählen [Bild, Mehrzahl, Einzahl]
@@ -287,3 +288,64 @@ const GRAPHEME_TRAP = { SCH: 'S', EI: 'E', AU: 'A', EU: 'E', ST: 'S', SP: 'S' };
 const SCHOOL_AUDIO = ['Ein Schiff ist angekommen!', 'Auf zur Schulinsel!', 'Ab nach Hause!', 'Bau das Wort:', 'Welche Zahl fehlt?', 'Manche Laute schreibt man mit mehreren Buchstaben.'];
 // Laut-Paare zum Finden auf dem Blatt (ABC-Reise der Schulinsel)
 const SHEET_GRAPHEMES = ['SCH', 'EI', 'AU', 'EU', 'CH', 'ST', 'SP', 'IE'];
+
+// =====================================================================
+// Malen: Bilder Strich für Strich (Koordinaten etwa 100 × 100).
+// Jedes Bild hat Teile, Laura sagt jeden Teil an. Ein Strich ist
+// { c: Weg wie bei STROKES, col: Stiftfarbe, f: Füllfarbe am Ende, wave: Drehpunkt (winkt am Ende) }.
+// =====================================================================
+const PIC_RING = (x, y, rx, ry = rx, a = -90) => [['A', x, y, rx, ry, a, a - 360]];
+const PIC_LINE = (...p) => p.map(([x, y], i) => [i ? 'L' : 'M', x, y]);
+const PIC_DOT = (x, y) => [['M', x, y], ['L', x, y + 2]];
+const PICS = [
+  { id: 'sonne', wen: 'eine Sonne', name: 'Sonne', parts: [
+    { say: 'Erst ein Kreis.', s: [{ c: PIC_RING(50, 50, 22), col: '#f0a400', f: '#ffd84d' }] },
+    { say: 'Jetzt die Strahlen.', s: [-90, -45, 0, 45, 90, 135, 180, 225].map((a) => {
+      const k = Math.cos((a * Math.PI) / 180), n = Math.sin((a * Math.PI) / 180);
+      return { c: PIC_LINE([50 + 29 * k, 50 + 29 * n], [50 + 48 * k, 50 + 48 * n]), col: '#f0a400' };
+    }) },
+    { say: 'Jetzt das Gesicht.', s: [{ c: PIC_DOT(42, 44), col: '#5b4a3a' }, { c: PIC_DOT(58, 44), col: '#5b4a3a' }, { c: [['A', 50, 52, 11, 9, 160, 20]], col: '#d9480f' }] },
+  ] },
+  { id: 'haus', wen: 'ein Haus', name: 'Haus', parts: [
+    { say: 'Erst ein Viereck.', s: [{ c: PIC_LINE([12, 42], [12, 98], [88, 98], [88, 42], [12, 42]), col: '#c98a1b', f: '#ffe3a3' }] },
+    { say: 'Jetzt das Dach.', s: [{ c: PIC_LINE([12, 42], [50, 8], [88, 42]), col: '#d6403a', f: '#ff8a7a' }] },
+    { say: 'Jetzt die Tür.', s: [{ c: PIC_LINE([41, 98], [41, 68], [59, 68], [59, 98]), col: '#8a5a2b', f: '#c89058' }] },
+    { say: 'Jetzt die Fenster.', s: [{ c: PIC_LINE([18, 53], [18, 70], [34, 70], [34, 53], [18, 53]), col: '#2f7de1', f: '#c5e6ff' }, { c: PIC_LINE([66, 53], [66, 70], [82, 70], [82, 53], [66, 53]), col: '#2f7de1', f: '#c5e6ff' }] },
+    { say: 'Jetzt der Schornstein.', s: [{ c: PIC_LINE([64, 20.5], [64, 4], [76, 4], [76, 31.3]), col: '#8a4a3a', f: '#c07a68' }] },
+  ] },
+  { id: 'mann', wen: 'ein Strichmännchen', name: 'Strichmännchen', parts: [
+    { say: 'Erst der Kopf.', s: [{ c: PIC_RING(50, 20, 15), col: '#d98a55', f: '#ffe0c2' }] },
+    { say: 'Jetzt der Bauch.', s: [{ c: PIC_RING(50, 54, 14, 19), col: '#2f7de1', f: '#9fcbff' }] },
+    { say: 'Jetzt die Arme.', s: [{ c: PIC_LINE([38, 45], [16, 58]), col: '#d98a55' }, { c: PIC_LINE([62, 45], [84, 30]), col: '#d98a55', wave: [62, 45] }] },
+    { say: 'Jetzt die Beine.', s: [{ c: PIC_LINE([43, 71], [39, 98], [29, 98]), col: '#3a4a7a' }, { c: PIC_LINE([57, 71], [61, 98], [71, 98]), col: '#3a4a7a' }] },
+    { say: 'Jetzt das Gesicht.', s: [{ c: PIC_DOT(44, 17), col: '#3a3a4a' }, { c: PIC_DOT(56, 17), col: '#3a3a4a' }, { c: [['A', 50, 22, 7, 6, 160, 20]], col: '#d9363e' }] },
+    { say: 'Jetzt die Haare.', s: [{ c: PIC_LINE([41, 8], [35, -3]), col: '#7a4a21' }, { c: PIC_LINE([50, 5], [50, -8]), col: '#7a4a21' }, { c: PIC_LINE([59, 8], [65, -3]), col: '#7a4a21' }] },
+  ] },
+  { id: 'blume', wen: 'eine Blume', name: 'Blume', parts: [
+    { say: 'Erst die Mitte.', s: [{ c: PIC_RING(50, 30, 9), col: '#e0a100', f: '#ffd84d' }] },
+    { say: 'Jetzt die Blütenblätter.', s: [-90, -18, 54, 126, 198].map((a) => ({
+      c: PIC_RING(50 + 20 * Math.cos((a * Math.PI) / 180), 30 + 20 * Math.sin((a * Math.PI) / 180), 11, 11, a + 180), col: '#e0559a', f: '#ffb3d6' })) },
+    { say: 'Jetzt der Stiel.', s: [{ c: PIC_LINE([50, 44], [50, 98]), col: '#3a9a55' }] },
+    { say: 'Jetzt die Blätter.', s: [{ c: PIC_RING(63, 76, 13, 7, 180), col: '#3a9a55', f: '#9be0a8' }, { c: PIC_RING(37, 86, 13, 7, 0), col: '#3a9a55', f: '#9be0a8' }] },
+  ] },
+  { id: 'baum', wen: 'einen Baum', name: 'Baum', parts: [
+    { say: 'Erst der Stamm.', s: [{ c: PIC_LINE([42, 61], [42, 96], [58, 96], [58, 61]), col: '#8a5a2b', f: '#c08a55' }] },
+    { say: 'Jetzt die Baumkrone.', s: [{ c: PIC_RING(50, 34, 34, 28), col: '#2f8f4a', f: '#8fd99a' }] },
+    { say: 'Jetzt die Äpfel.', s: [[34, 30], [53, 22], [64, 42]].map(([x, y]) => ({ c: PIC_RING(x, y, 5), col: '#d9363e', f: '#ff7b7b' })) },
+    { say: 'Jetzt die Wiese.', s: [{ c: PIC_LINE([6, 97], [94, 97]), col: '#3fa35f' }] },
+  ] },
+  { id: 'auto', wen: 'ein Auto', name: 'Auto', parts: [
+    { say: 'Erst ein langes Viereck.', s: [{ c: PIC_LINE([2, 50], [2, 76], [98, 76], [98, 50], [2, 50]), col: '#d6403a', f: '#ff8a7a' }] },
+    { say: 'Jetzt das Dach.', s: [{ c: PIC_LINE([20, 50], [33, 24], [67, 24], [80, 50]), col: '#d6403a', f: '#ff8a7a' }] },
+    { say: 'Jetzt die Räder.', s: [{ c: PIC_RING(25, 77, 11), col: '#33384a', f: '#8b93a8' }, { c: PIC_RING(75, 77, 11), col: '#33384a', f: '#8b93a8' }] },
+    { say: 'Jetzt die Fenster.', s: [{ c: PIC_LINE([29, 46], [37, 30], [47, 30], [47, 46], [29, 46]), col: '#2f7de1', f: '#c5e6ff' }, { c: PIC_LINE([53, 46], [53, 30], [63, 30], [71, 46], [53, 46]), col: '#2f7de1', f: '#c5e6ff' }] },
+  ] },
+];
+const DRAW_TEXT = {
+  pick: 'Was möchtest du malen?',
+  watch: 'Schau genau hin, dann malst du es nach.',
+  free: 'Schau dir das Bild an und mal es selbst.',
+  done: 'Wenn du fertig bist, tippst du auf den grünen Haken.',
+  nice: 'Das hast du toll gemalt!',
+  paper: 'Mal das auch mal auf Papier!',
+};
