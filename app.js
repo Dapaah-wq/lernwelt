@@ -25,6 +25,7 @@ const DEFAULT_SETTINGS = {
   askWords: true,         // (alt) ABC-Reise: Wort-Karte an/aus
   wordCardMode: 'beispiele', // ABC-Reise nach jedem Buchstaben: beispiele | frage | aus
   sheetShuffle: false,    // ABC-Reise: 🔀-Knopf zum Durchmischen zeigen
+  hardWords: 'aus',       // Wörter mit SCH, EI, AU ...: aus (noch nicht) | spaeter (ab 🦅)
   wordCase: 'gross',      // gross (MAMA) | normal (Mama)
   words: DEFAULT_WORDS.join('\n'),
   guideName: '',          // eigener Name für den Begleiter
@@ -50,6 +51,8 @@ function loadState() {
     seenHowto: s.seenHowto || {},
     boatAnnounced: !!s.boatAnnounced,
     letterBags: s.letterBags || {},
+    daily: s.daily || null,        // Tagesaufgaben { day, tasks: [{ g, lv, pic, done }], sparkle }
+    sparkles: s.sparkles || [],    // Glitzersticker (nur aus Tagesaufgaben)
   };
 }
 let S = loadState();
@@ -117,7 +120,7 @@ const GAME_INFO = {
   sheet:  { name: 'ABC-Reise', start: 2, lv: ['A bis Z der Reihe nach', 'A bis Z durcheinander', 'durcheinander, Buchstabe wird nur gesagt, nicht gezeigt'] },
   trace:  { name: 'Nachmalen', start: 2, lv: ['großzügig (bei „gemischt“ nur große)', 'normal (kleine großzügiger)', 'genauer'] },
   anlaut: { name: 'Womit fängt es an?', start: 2, lv: ['2 Buchstaben zur Wahl', '3 zur Wahl', '4 zur Wahl, mit ähnlichen Buchstaben'] },
-  read:   { name: 'Wörter lesen', start: 2, lv: ['kurze Wörter, 2 Bilder, Vorlese-Hilfe sofort da', '3 Bilder', 'alle Wörter, 4 Bilder'] },
+  read:   { name: 'Wörter lesen', start: 2, lv: ['kurze Wörter (bis 4 Buchstaben), 2 Bilder, Vorlese-Hilfe sofort da', 'auch lange Wörter, 3 Bilder', '4 Bilder, auf Wunsch auch Wörter mit SCH, EI, AU …'] },
   count:  { name: 'Wie viele?', start: 1, lv: ['1 bis 5 in einer Reihe, Laura zählt beim Antippen mit', '1 bis 10 durcheinander, Antippen hakt nur ab', '3 bis 10, nur anschauen, mit anderen Dingen dazwischen'] },
   more:   { name: 'Wo sind mehr?', start: 1, lv: ['bis 5, großer Unterschied', 'bis 10', 'bis 10, auch „Wo sind weniger?“'] },
   shapes:   { name: 'Formen finden', start: 1, lv: ['Kreis, Quadrat, Dreieck', 'dazu Rechteck, Stern, Herz', 'auch gedreht, mit ähnlichen Formen (Kreis/Oval, Quadrat/Rechteck)'] },
@@ -494,7 +497,7 @@ const praise = () => {
 // ---------------------------------------------------------------------
 // Bildschirme
 // ---------------------------------------------------------------------
-const APP_V = '20261222c'; // bei jeder Änderung erhöhen (auch index.html, sw.js)
+const APP_V = '20261230a'; // bei jeder Änderung erhöhen (auch index.html, sw.js)
 let current = 'start';
 function show(name, html) {
   stopAudio();
@@ -533,7 +536,7 @@ function overflowRatio(root) {
   let maxB = rr.bottom, maxR = rr.right;
   for (const e of root.querySelectorAll('*')) {
     const r = e.getBoundingClientRect();
-    if (!r.width || !r.height) continue;
+    if (!r.width || !r.height || e.closest('.book') && !e.classList.contains('book')) continue; // Stickerbuch wird gewischt
     if (r.bottom > maxB) maxB = r.bottom;
     if (r.right > maxR) maxR = r.right;
   }
@@ -653,6 +656,7 @@ function home(greet = false) {
         </div>
         <div class="top-btns">${fsButton()}${parentButton()}</div>
       </div>
+      ${school ? '' : todayButton()}
       <div class="map ${hub ? 'hub' : ''}" id="map">
         ${hub ? `<button class="island home-isle" id="dino"><span class="badge">${guideHTML()}</span><span class="isle-shadow"></span><span class="island-name">Zuhause</span></button>` : ''}
         ${worlds.map((w, i) => `
@@ -668,11 +672,13 @@ function home(greet = false) {
         ${boat}
       </div>
       <div class="bottom-row">
-        <button class="sticker-btn" id="book">⭐ Mein Stickerbuch (${S.stickers.length})</button>
+        <button class="sticker-btn" id="book">⭐ Mein Stickerbuch (${S.stickers.length + S.sparkles.length})</button>
       </div>
     </div>`);
   bindParentButton();
   bindFsButton();
+  const tb = document.getElementById('today');
+  if (tb) tb.onclick = () => { Sfx.pop(); todayScreen(); };
   layoutMap();
   document.querySelectorAll('.island[data-i]').forEach((b) => (b.onclick = () => {
     const w = worlds[+b.dataset.i];
@@ -692,7 +698,10 @@ function home(greet = false) {
   const greetText = `${n ? 'Hallo ' + n : 'Hallo'}! Ich bin ${guideName()}. Wohin reisen wir heute?`;
   const dn = document.getElementById('dino');
   if (dn) dn.onclick = () => say(greetText);
-  if (greet && !school) say(greetText);
+  if (greet && !school) (async () => {
+    await say(greetText);
+    if (current === 'home' && !dailyFinished()) say(DAILY_TEXT.invite, { queue: true });
+  })();
 }
 // Inseln frei verteilen, ohne Weg und ohne Reihenfolge: jede Welt steht für sich.
 const MAP_SPOTS = {
@@ -710,6 +719,9 @@ const SCHOOL_SPOTS = { wide: [[20, 30], [55, 26], [30, 74]], tall: [[28, 17], [7
 function layoutMap(fallback = false) {
   const map = document.getElementById('map');
   if (!map) return;
+  // Flacher Bildschirm (Handy quer): "Heute" nach unten neben das Stickerbuch, damit die Karte Platz hat
+  const tb = document.getElementById('today'), low = innerHeight < 480;
+  if (tb && low !== !!tb.closest('.bottom-row')) { if (low) document.querySelector('.bottom-row').prepend(tb); else map.before(tb); }
   const r = map.getBoundingClientRect();
   const wide = r.width >= r.height;
   const hub = map.classList.contains('hub');
@@ -764,6 +776,116 @@ window.addEventListener('resize', () => {
   if (map && S.settings.mapLayout === 'mitte' && currentIsland === 'home') { map.classList.add('hub'); if (home) home.style.display = ''; }
   layoutMap();
 });
+
+// ---------- Tagesaufgaben: "Heute" ----------
+// Jeden Tag drei Aufgaben (Lesen, Zahlen, Malen/Schreiben). Freies Spielen geht immer, auch vorher.
+// Sind alle drei fertig, gibt es einen Glitzersticker. Verpasste Tage kosten nichts.
+const worldOf = (g) => WORLDS.find((w) => w.games.some(([id]) => id === g));
+const nextLevel = (g) => { const L = levelState(g), open = openLevels(g); return [1, 2, 3].find((n) => n <= open && !L.won[n - 1]) || open; };
+function dailyTasks() {
+  if (S.daily && S.daily.day === today() && S.daily.tasks.every((t) => GAMES[t.g])) return S.daily;
+  const last = S.daily ? S.daily.tasks.map((t) => t.g) : [], lastPic = S.daily && (S.daily.tasks.find((t) => t.pic) || {}).pic;
+  const shown = WORLDS.flatMap((w) => visibleGames(w).map(([g]) => g));
+  const tasks = DAILY_GROUPS.map((group) => {
+    let c = group.filter((g) => shown.includes(g));
+    if (c.length > 1) c = c.filter((g) => !last.includes(g)); // nicht zweimal hintereinander dasselbe
+    // Zuerst, was noch am wenigsten sitzt
+    const least = Math.min(...c.map((g) => levelState(g).won.filter(Boolean).length));
+    const g = pick(c.filter((x) => levelState(x).won.filter(Boolean).length === least));
+    const t = { g, done: false };
+    if (g === 'draw') t.pic = pick(PICS.filter((p) => p.id !== lastPic)).id;
+    return t;
+  });
+  S.daily = { day: today(), tasks, sparkle: null };
+  save();
+  return S.daily;
+}
+const dailyFinished = () => dailyTasks().tasks.every((t) => t.done);
+function todayButton() {
+  const T = dailyTasks().tasks, n = T.filter((t) => t.done).length;
+  return `<button class="today-btn${n === T.length ? ' all' : ''}" id="today"><span class="td-ico">${n === T.length ? '✅' : '📅'}</span><b>Heute</b><span class="td-dots">${T.map((t) => `<i class="${t.done ? 'on' : ''}">${t.done ? '✓' : ''}</i>`).join('')}</span></button>`;
+}
+function todayScreen() {
+  if (timeIsUp()) return pauseScreen();
+  setWorld(null);
+  const D = dailyTasks(), next = D.tasks.findIndex((t) => !t.done);
+  const st = D.sparkle && SPARKLES.find(([e]) => e === D.sparkle);
+  show('today', `
+    <div class="game">
+      <div class="topbar">
+        <button class="icon-btn" id="homeBtn" aria-label="Zur Karte">🗺️</button>
+        <h2 class="title">📅 Heute</h2>
+        <button class="icon-btn" id="again" aria-label="Nochmal hören">🔊</button>
+      </div>
+      <div class="today-list">
+        ${D.tasks.map((t, i) => {
+          const [, label, icon] = worldOf(t.g).games.find(([id]) => id === t.g);
+          const p = t.pic && PICS.find((x) => x.id === t.pic);
+          return `<button class="td-task${t.done ? ' done' : ''}${i === next ? ' next' : ''}" data-i="${i}" style="--c:${worldOf(t.g).color}">
+            <span class="td-pic">${p ? picSVG(p) : icon}</span><span class="td-name">${p ? `${p.name} malen` : label}</span><span class="td-state">${t.done ? '✓' : i === next ? '▶' : ''}</span></button>`;
+        }).join('')}
+      </div>
+      <button class="td-prize" id="prize">${st ? sparkleHTML(st) : '<span class="spk closed"><span class="spk-in">?</span></span>'}<span>${st ? 'Geschafft!' : 'Glitzersticker'}</span></button>
+    </div>`);
+  const ask = () => (next < 0 ? (async () => { await say(DAILY_TEXT.all); if (current === 'today') say(DAILY_TEXT.tomorrow, { queue: true }); })() : say(DAILY_TEXT.ask));
+  ask();
+  document.getElementById('again').onclick = ask;
+  document.getElementById('homeBtn').onclick = () => home();
+  document.getElementById('prize').onclick = () => { Sfx.pop(); if (st) { playSparkle(document.querySelector('#prize .spk')); say(st[1] + '!'); } else say(DAILY_TEXT.prize); };
+  document.querySelectorAll('.td-task').forEach((b) => (b.onclick = () => {
+    const i = +b.dataset.i, t = D.tasks[i];
+    if (t.done) { Sfx.pop(); say(DAILY_TEXT.already); return; }
+    Sfx.pop();
+    setWorld(worldOf(t.g));
+    if (GAME_INFO[t.g]) { levelState(t.g).lv = nextLevel(t.g); save(); }
+    startRound(t.g, { daily: i, dailyDay: D.day, ...(t.pic ? { pic: t.pic } : {}) });
+  }));
+}
+// Aufgabe abhaken. Sofort gespeichert (auch der Glitzersticker), damit nichts verloren geht.
+function dailyDone(r) {
+  const D = S.daily;
+  if (r.daily == null || !D || D.day !== r.dailyDay || !D.tasks[r.daily]) return false;
+  D.tasks[r.daily].done = true;
+  if (D.tasks.every((t) => t.done) && !D.sparkle) {
+    const missing = SPARKLES.filter(([e]) => !S.sparkles.includes(e));
+    D.sparkle = pick(missing.length ? missing : SPARKLES)[0];
+    S.sparkles.push(D.sparkle);
+    save();
+    return true;
+  }
+  save();
+  return false;
+}
+const sparkleHTML = ([e, , move]) => `<span class="spk" data-move="${move}"><span class="spk-in">${e}</span></span>`;
+function playSparkle(el) {
+  el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('go'), 3200);
+}
+function sparkleScreen() {
+  const st = SPARKLES.find(([e]) => e === S.daily.sparkle);
+  if (!st) return todayScreen();
+  setWorld(null);
+  show('sparkle', `
+    <div class="reward spark">
+      <div class="big-spk">${sparkleHTML(st)}</div>
+      <h2>${esc(st[1])}!</h2>
+      <div class="row">
+        <button class="big-btn green" id="book">✨ Stickerbuch</button>
+        <button class="big-btn light" id="homeBtn" aria-label="Zur Karte">🗺️</button>
+      </div>
+    </div>`);
+  Sfx.win(); confetti(120);
+  const el = document.querySelector('.big-spk .spk');
+  playSparkle(el);
+  el.onclick = () => { Sfx.pop(); playSparkle(el); say(st[1] + '!'); };
+  document.getElementById('book').onclick = () => stickerBook();
+  document.getElementById('homeBtn').onclick = () => home();
+  (async () => {
+    await say(DAILY_TEXT.all);
+    if (current === 'sparkle') await say(`${DAILY_TEXT.sparkle} ${st[1]}!`, { queue: true });
+    if (current === 'sparkle') playSparkle(el);
+  })();
+}
 
 function openWorld(w) {
   setWorld(w);
@@ -833,6 +955,7 @@ function worldScreen(w) {
 }
 // Zurück: in die Welt (wenn sie mehrere Spiele hat), sonst zur Karte
 function goBack() {
+  if (current === 'game' && round && round.daily != null) return todayScreen();
   if (currentWorld && visibleGames(currentWorld).length > 1) worldScreen(currentWorld);
   else home();
 }
@@ -843,7 +966,7 @@ async function startRound(game, opts = {}) {
   if (timeIsUp()) return pauseScreen();
   // Beim ersten Mal (oder mit ❓): eine geführte Übungsaufgabe
   const practice = !!opts.practice || (!S.seenHowto[game] && !!HOWTO[game]);
-  round = { game, step: 0, clean: 0, total: S.settings.roundLength, instr: null, hint: null, lastWord: null, ...opts, practice };
+  round = { game, step: 0, clean: 0, total: S.settings.roundLength, instr: null, hint: null, lastWord: null, ...opts, practice, opts };
   if (practice) round.total = 1;
   GAMES[game].next();
   if (practice) guide(round);
@@ -940,7 +1063,7 @@ async function guide(r) {
 async function explainHere() {
   const r = round;
   if (!r || !HOWTO[r.game]) return;
-  if (r.practice) return startRound(r.game, { practice: true, sheetCase: r.sheetCase });
+  if (r.practice) return startRound(r.game, { ...r.opts, practice: true });
   const s0 = r.step;
   const alive = () => round === r && current === 'game' && r.step === s0;
   stopAudio();
@@ -970,7 +1093,7 @@ async function practiceDone() {
   await wait(400);
   await say('Super! Du hast es verstanden. Jetzt geht es richtig los!');
   if (round !== r || current !== 'game') return;
-  startRound(r.game, { sheetCase: r.sheetCase });
+  startRound(r.game, { ...r.opts, practice: false });
 }
 // Sichtbare Aufgabe oben im Spiel (zum Mitlesen für Eltern, Antippen = nochmal hören)
 function task(text) {
@@ -2003,13 +2126,24 @@ function wordCase(w, i) {
   const low = w.toLowerCase();
   return i === 0 ? low.charAt(0).toUpperCase() + low.slice(1) : low;
 }
+// Welche Wörter schon dran sind: Wörter mit mehreren Buchstaben für einen Laut (SCH, EI, AU ...),
+// ST/SP und Umlauten sind für den Anfang zu schwer. Eigene Wörter der Eltern sind immer dabei.
+const HARD_WORD = /SCH|CH|CK|EI|AI|AU|ÄU|EU|IE|QU|PF|PH|NG|ST|SP|[ÄÖÜXY]/;
+let ownWord = null;
+function readable(words, lv) {
+  if (!ownWord) { const std = new Set(DEFAULT_WORDS.map((l) => l.split(' ')[0])); ownWord = (w) => !std.has(w.syl.join('-')); }
+  if (lv === 3 && S.settings.hardWords === 'spaeter') return words;
+  const easy = words.filter((w) => ownWord(w) || !HARD_WORD.test(w.word.toUpperCase()));
+  const short = easy.filter((w) => ownWord(w) || w.word.length <= 4);
+  if (lv === 1 && short.length >= 5) return short;
+  return easy.length >= 5 ? easy : words;
+}
 GAMES.read = {
   next() {
     const words = parseWords();
     if (words.length < 3) { say('Es fehlen noch Wörter. Frag Mama oder Papa.'); return home(); }
     const lv = level('read');
-    const short = words.filter((w) => w.syl.length <= 2);
-    const usable = lv === 1 && short.length >= 3 ? short : words;
+    const usable = readable(words, lv);
     const W = fresh('read' + lv, usable, (w) => w.word, Math.ceil(usable.length * 0.6));
     const others = shuffle(words.filter((w) => w.emoji !== W.emoji)).slice(0, lv);
     const opts = shuffle([W, ...others]);
@@ -2671,6 +2805,7 @@ GAMES.lautpaar = {
   },
 };
 
+let sparkleWaiting = false; // Bildschirmzeit erst nach dem Glitzersticker beenden
 function reward() {
   const all = allStickers();
   const missing = all.filter((s) => !S.stickers.includes(s.key));
@@ -2681,14 +2816,17 @@ function reward() {
   const game = round.game, opts = { sheetCase: round.sheetCase };
   const res = levelAfterRound(game, round.clean / Math.max(round.total, 1));
   const lvNow = level(game);
+  const daily = round.daily != null, gotSparkle = dailyDone(round);
+  sparkleWaiting = gotSparkle;
   show('reward', `
     <div class="reward">
       <div class="sticker">${st.html}</div>
       <h2>Ein neuer Sticker: ${esc(st.name)}!</h2>
-      ${res.won ? (res.unlocked
+      ${res.won ? (res.unlocked && !daily
         ? `<button class="lvl-next" id="nextLvl" aria-label="Nächste Stufe spielen"><span class="nx-top"><span class="lvl-won">${'⭐'.repeat(lvNow)}</span> Stufe geschafft!</span><span class="nx-go">▶ ${LEVEL_ICONS[lvNow]}</span></button>`
         : `<div class="lvl-up">${LEVEL_ICONS[lvNow - 1]} <span class="lvl-won">${'⭐'.repeat(lvNow)}</span> Stufe geschafft!</div>`) : ''}
-      <div class="row">
+      ${daily ? `<div class="row"><button class="big-btn green" id="goOn">${gotSparkle ? '✨ Weiter' : '▶ Weiter'}</button></div>` : ''}
+      <div class="row"${daily ? ' hidden' : ''}>
         <button class="big-btn ${res.unlocked ? 'light' : 'green'}" id="more">${res.unlocked ? '↻ Weiter üben' : '▶ Weiter üben'}</button>
         <button class="big-btn light" id="book">⭐ Stickerbuch</button>
         <button class="big-btn light" id="homeBtn">🗺️</button>
@@ -2700,9 +2838,10 @@ function reward() {
     await say(`Super gemacht${n ? ', ' + n : ''}! Du bekommst einen Sticker: ${st.name}!`);
     if (current !== 'reward') return;
     if (res.won) say('Stufe geschafft!', { queue: true });
-    if (res.unlocked) say('Die nächste Stufe ist offen!', { queue: true });
+    if (res.unlocked && !daily) say('Die nächste Stufe ist offen!', { queue: true });
     if (res.easier) say('Probier mal die leichtere Stufe.', { queue: true });
   }, 700);
+  if (daily) document.getElementById('goOn').onclick = () => { Sfx.pop(); sparkleWaiting = false; if (gotSparkle) sparkleScreen(); else todayScreen(); };
   // Nach einer neuen Stufe oder einem Tipp zur leichteren Stufe: zur Stufen-Auswahl
   document.getElementById('more').onclick = () => (res.unlocked || res.easier) && !(S.settings.levelFix || {})[game]
     ? levelPicker(game, () => startRound(game, opts)) : startRound(game, opts);
@@ -2718,14 +2857,23 @@ function stickerBook() {
   S.stickers.forEach((e) => (counts[e] = (counts[e] || 0) + 1));
   const all = allStickers();
   const have = all.filter((s) => counts[s.key]).length;
+  // Gewonnene Glitzersticker zuerst, dazu nur ein paar freie Plätze: ihre anderen Sticker sollen nicht weit nach unten rutschen
+  const gold = SPARKLES.filter(([e]) => S.sparkles.includes(e));
+  const goldShown = [...gold, ...SPARKLES.filter((s) => !gold.includes(s))].slice(0, Math.max(6, Math.ceil((gold.length + 1) / 6) * 6));
   show('book', `
     <div class="game">
       <div class="topbar">
         <button class="icon-btn" id="homeBtn">🗺️</button>
-        <h2 class="title">⭐ ${have} von ${all.length}</h2>
+        <h2 class="title">Mein Stickerbuch</h2>
         <span style="width:64px"></span>
       </div>
-      <div class="book"><div class="book-grid">
+      <div class="book">
+      <div class="gold-page"><h3>✨ Glitzersticker: ${SPARKLES.filter(([e]) => S.sparkles.includes(e)).length} von ${SPARKLES.length}</h3><div class="book-grid">
+        ${goldShown.map((s) => { const n = S.sparkles.filter((e) => e === s[0]).length; return n
+          ? `<button class="slot gold" data-n="${esc(s[1])}">${sparkleHTML(s)}${n > 1 ? `<span class="count">${n}</span>` : ''}</button>`
+          : '<div class="slot empty gold-empty">?</div>'; }).join('')}
+      </div></div>
+      <h3>⭐ Sticker: ${have} von ${all.length}</h3><div class="book-grid">
         ${all.map((s) => counts[s.key]
           ? `<button class="slot have" data-n="${esc(s.name)}">${s.html}${counts[s.key] > 1 ? `<span class="count">${counts[s.key]}</span>` : ''}</button>`
           : `<div class="slot empty">?</div>`).join('')}
@@ -2736,7 +2884,8 @@ function stickerBook() {
     b.classList.remove('bounce'); void b.offsetWidth; b.classList.add('bounce');
     Sfx.pop(); say(b.dataset.n);
   }));
-  say(have ? 'Dein Stickerbuch!' : 'Noch keine Sticker. Spiel eine Runde, dann bekommst du einen!');
+  document.querySelectorAll('.slot.gold').forEach((b) => (b.onclick = () => { Sfx.pop(); playSparkle(b.querySelector('.spk')); say(b.dataset.n + '!'); }));
+  say(have || S.sparkles.length ? 'Dein Stickerbuch!' : 'Noch keine Sticker. Spiel eine Runde, dann bekommst du einen!');
 }
 
 // ---------------------------------------------------------------------
@@ -2752,7 +2901,7 @@ setInterval(() => {
   if (S.time.day !== today()) S.time = { day: today(), seconds: 0 };
   S.time.seconds += 5;
   save();
-  if (timeIsUp() && (current === 'home' || current === 'book' || current === 'reward')) pauseScreen();
+  if (timeIsUp() && (current === 'home' || current === 'book' || (current === 'reward' && !sparkleWaiting))) pauseScreen();
 }, 5000);
 
 function pauseScreen() {
@@ -2999,6 +3148,7 @@ async function parentArea(keepScroll = false) {
 
       <h3>Wörter zum Lesen</h3>
       <p class="note">Eine Zeile pro Wort: Silben mit Bindestrich trennen, dann Leerzeichen und ein Bild (Emoji). Beispiel: <code>SO-FA 🛋️</code>. Gut sind Wörter, die man so schreibt, wie man sie spricht.</p>
+      <p>Wörter mit SCH, EI, AU, ST …: ${seg('hardWords', [['aus', 'Noch nicht'], ['spaeter', 'Ab 🦅']])}</p>
       ${seg('wordCase', [['gross', 'GROSS (MAMA)'], ['normal', 'Normal (Mama)']])}
       <p><textarea id="words">${esc(st.words)}</textarea></p>
       <p><button class="small-btn" id="resetWords">Standard-Wörter wiederherstellen</button></p>
@@ -3013,7 +3163,7 @@ async function parentArea(keepScroll = false) {
       <table class="stats"><tr><th>Buchstabe</th><th>✓ richtig</th><th>✗ mit Fehler</th></tr>
       ${stats.map((s) => `<tr class="${s.w / (s.c + s.w) >= 0.4 && s.w >= 2 ? 'weak' : ''}"><td><b>${s.l} ${s.l.toLowerCase()}</b></td><td>${s.c}</td><td>${s.w}</td></tr>`).join('')}</table>`
       : '<p class="note">Noch keine Daten.</p>'}
-      <p>Sticker gesammelt: <b>${S.stickers.length}</b></p>
+      <p>Sticker gesammelt: <b>${S.stickers.length}</b>, Glitzersticker: <b>${S.sparkles.length}</b>, heutige Aufgaben: <b>${dailyTasks().tasks.filter((t) => t.done).length} von 3</b></p>
       <p><button class="small-btn" id="penTest">✏️ Stift / Finger testen</button></p>
       <p><button class="small-btn danger" id="resetLevels">Stufen zurücksetzen (nur 🐣 offen, Sterne weg)</button></p>
       <p><button class="small-btn danger" id="resetStats">Lernstand löschen</button> <button class="small-btn danger" id="resetStickers">Sticker löschen</button></p>
@@ -3052,7 +3202,7 @@ async function parentArea(keepScroll = false) {
   $('resetStats').onclick = () => { if (confirm('Lernstand wirklich löschen?')) { S.stats = {}; S.levels = {}; save(); parentArea(); } };
   $('penTest').onclick = () => penTest();
   $('resetLevels').onclick = () => { if (confirm('Alle Stufen zurücksetzen? Dann ist überall nur 🐣 offen und die Stufen-Sterne sind weg. Sticker und Buchstaben-Lernstand bleiben.')) { S.levels = {}; S.boatAnnounced = false; save(); parentArea(true); } };
-  $('resetStickers').onclick = () => { if (confirm('Alle Sticker löschen?')) { S.stickers = []; save(); parentArea(); } };
+  $('resetStickers').onclick = () => { if (confirm('Alle Sticker löschen?')) { S.stickers = []; S.sparkles = []; save(); parentArea(); } };
   $('done').onclick = () => home();
   $('resetHowto').onclick = () => { S.seenHowto = {}; save(); alert('Beim nächsten Spielen kommt in jedem Spiel wieder zuerst die Übungsrunde.'); };
   document.querySelectorAll('.seg.casegame').forEach((g) => g.querySelectorAll('button').forEach((b) => (b.onclick = () => {

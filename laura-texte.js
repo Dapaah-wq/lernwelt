@@ -100,6 +100,10 @@ function lauraTexts() {
   SCHOOL_WORLDS.forEach((w) => add(w.name + '!'));
   Object.values(GRAPHEME_WORDS).forEach((list) => list.forEach(([, w]) => add(w + '.')));
 
+  // Tagesaufgaben und Glitzersticker
+  add(...Object.values(DAILY_TEXT));
+  SPARKLES.forEach(([, n]) => add(n + '!'));
+
   // Malen
   add(...Object.values(DRAW_TEXT));
   PICS.forEach((p) => add(`Wir malen ${p.wen}!`, ...p.parts.map((x) => x.say)));

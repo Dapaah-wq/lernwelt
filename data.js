@@ -102,7 +102,59 @@ const STICKERS = [
   ['🐨', 'Koala'], ['🌻', 'Sonnenblume'], ['🍉', 'Melone'], ['🎀', 'Schleife'],
   ['💎', 'Edelstein'], ['🚀', 'Rakete'], ['🌙', 'Mond'], ['🐬', 'Delfin'],
   ['🦒', 'Giraffe'], ['🐙', 'Krake'], ['🍭', 'Lutscher'], ['🌺', 'Blüte'],
+  // seit Dezember 2026 dazu
+  ['🐶', 'Hund'], ['🐱', 'Katze'], ['🐴', 'Pferd'], ['🐮', 'Kuh'],
+  ['🐷', 'Schwein'], ['🐑', 'Schaf'], ['🐔', 'Huhn'], ['🐥', 'Küken'],
+  ['🦆', 'Ente'], ['🐻', 'Bär'], ['🐯', 'Tiger'], ['🐵', 'Affe'],
+  ['🐘', 'Elefant'], ['🦓', 'Zebra'], ['🐫', 'Kamel'], ['🦔', 'Igel'],
+  ['🐿️', 'Eichhörnchen'], ['🐌', 'Schnecke'], ['🐝', 'Biene'], ['🐠', 'Bunter Fisch'],
+  ['🐡', 'Kugelfisch'], ['🦀', 'Krebs'], ['🦈', 'Hai'], ['🐊', 'Krokodil'],
+  ['🦜', 'Papagei'], ['🦩', 'Flamingo'], ['🦢', 'Schwan'], ['🦦', 'Otter'],
+  ['🦥', 'Faultier'], ['🐭', 'Maus'], ['🌞', 'Sonne'], ['☁️', 'Wolke'],
+  ['☂️', 'Regenschirm'], ['🍀', 'Kleeblatt'], ['🌷', 'Tulpe'], ['🌹', 'Rose'],
+  ['🍄', 'Pilz'], ['🌳', 'Baum'], ['🎄', 'Tannenbaum'], ['🌵', 'Kaktus'],
+  ['🌴', 'Palme'], ['🐚', 'Muschel'], ['🍎', 'Apfel'], ['🍌', 'Banane'],
+  ['🍒', 'Kirschen'], ['🍇', 'Trauben'], ['🍍', 'Ananas'], ['🍑', 'Pfirsich'],
+  ['🍐', 'Birne'], ['🥕', 'Karotte'], ['🍦', 'Eis'], ['🍩', 'Donut'],
+  ['🍪', 'Keks'], ['🎂', 'Torte'], ['🍬', 'Bonbon'], ['🍕', 'Pizza'],
+  ['🥨', 'Brezel'], ['🍯', 'Honigtopf'], ['🚗', 'Auto'], ['🚒', 'Feuerwehr'],
+  ['🚜', 'Traktor'], ['🚌', 'Bus'], ['🚂', 'Lokomotive'], ['⛵', 'Segelboot'],
+  ['🚲', 'Fahrrad'], ['🚁', 'Hubschrauber'], ['✈️', 'Flugzeug'], ['⚽', 'Ball'],
+  ['🧸', 'Teddy'], ['🪁', 'Drachen'], ['🎁', 'Geschenk'], ['🥁', 'Trommel'],
+  ['🎸', 'Gitarre'], ['🎺', 'Trompete'], ['🖌️', 'Pinsel'], ['🖍️', 'Buntstift'],
+  ['⛺', 'Zelt'], ['🎡', 'Riesenrad'], ['🎠', 'Karussell'], ['❤️', 'Herz'],
+  ['💍', 'Ring'], ['👸', 'Prinzessin'], ['🧚', 'Fee'], ['🧜‍♀️', 'Meerjungfrau'],
 ];
+
+// Glitzersticker: gibt es nur für die Tagesaufgaben (einer am Tag). [Bild, Name, Bewegung beim Antippen]
+const SPARKLES = [
+  ['🦕', 'Glitzer-Dino', 'hop'], ['🚀', 'Glitzer-Rakete', 'fly'], ['🦋', 'Glitzer-Schmetterling', 'flutter'],
+  ['🦄', 'Glitzer-Einhorn', 'hop'], ['🐬', 'Glitzer-Delfin', 'swim'], ['🐰', 'Glitzer-Hase', 'hop'],
+  ['🦉', 'Glitzer-Eule', 'flutter'], ['🌈', 'Glitzer-Regenbogen', 'glow'], ['👑', 'Glitzer-Krone', 'swing'],
+  ['🌟', 'Glitzer-Stern', 'spin'], ['❄️', 'Glitzer-Schneeflocke', 'spin'], ['🐞', 'Glitzer-Marienkäfer', 'flutter'],
+  ['🐸', 'Glitzer-Frosch', 'hop'], ['🐳', 'Glitzer-Wal', 'swim'], ['🐧', 'Glitzer-Pinguin', 'swing'],
+  ['🦁', 'Glitzer-Löwe', 'glow'], ['🐢', 'Glitzer-Schildkröte', 'swim'], ['🐱', 'Glitzer-Katze', 'hop'],
+  ['🦜', 'Glitzer-Papagei', 'flutter'], ['🐙', 'Glitzer-Krake', 'swim'], ['🎈', 'Glitzer-Luftballon', 'fly'],
+  ['💎', 'Glitzer-Edelstein', 'glow'], ['🌸', 'Glitzer-Blume', 'spin'], ['🧸', 'Glitzer-Teddy', 'swing'],
+  ['🧜‍♀️', 'Glitzer-Meerjungfrau', 'swim'], ['🧚', 'Glitzer-Fee', 'flutter'], ['🏰', 'Glitzer-Schloss', 'glow'],
+  ['💖', 'Glitzer-Herz', 'glow'], ['🐝', 'Glitzer-Biene', 'flutter'], ['🐉', 'Glitzer-Drache', 'fly'],
+];
+
+// Tagesaufgaben: aus jeder Gruppe kommt jeden Tag eine Aufgabe (ABC-Reise ist dafür zu lang)
+const DAILY_GROUPS = [
+  ['find', 'anlaut', 'read'],
+  ['count', 'more', 'feed', 'blitz', 'shapes', 'shapeobj', 'plus'],
+  ['trace', 'draw'],
+];
+const DAILY_TEXT = {
+  invite: 'Deine Aufgaben warten auf dich!',
+  ask: 'Das sind deine Aufgaben für heute.',
+  already: 'Das hast du schon geschafft!',
+  prize: 'Wenn du alles geschafft hast, bekommst du einen Glitzersticker!',
+  all: 'Du hast alle Aufgaben geschafft!',
+  sparkle: 'Du bekommst einen Glitzersticker:',
+  tomorrow: 'Morgen gibt es neue Aufgaben.',
+};
 
 const PRAISE = ['Super!', 'Toll gemacht!', 'Klasse!', 'Ja, richtig!', 'Prima!', 'Wow, super!', 'Sehr gut!'];
 
