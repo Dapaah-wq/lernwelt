@@ -497,7 +497,7 @@ const praise = () => {
 // ---------------------------------------------------------------------
 // Bildschirme
 // ---------------------------------------------------------------------
-const APP_V = '20261230b'; // bei jeder Änderung erhöhen (auch index.html, sw.js)
+const APP_V = '20261231a'; // bei jeder Änderung erhöhen (auch index.html, sw.js)
 let current = 'start';
 function show(name, html) {
   stopAudio();
